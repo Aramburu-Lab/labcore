@@ -21,6 +21,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from labcore.layout import find_settings
+
 # Build plan §4.1. These are the answer to "what format should this be?" so the
 # question never gets re-decided per script.
 FORMAT_DEFAULTS: dict[str, str] = {
@@ -40,18 +42,18 @@ BYTES_PER_KIB = 1024
 
 
 def read_formats(root: Path | str) -> dict[str, str]:
-    """Load `settings/formats.toml`, filling anything absent from the defaults.
+    """Load `info/settings/formats.toml` (legacy `settings/`), defaulting what it omits.
 
     Args:
-        root: Project root containing a `settings/` directory.
+        root: Project root containing the settings directory.
 
     Returns:
         The canonical format map, with `FORMAT_DEFAULTS` under every key the
         file does not override.
     """
     formats = dict(FORMAT_DEFAULTS)
-    toml_path = Path(root) / "settings" / "formats.toml"
-    if toml_path.is_file():
+    toml_path = find_settings(Path(root), "formats.toml")
+    if toml_path is not None:
         formats.update({k: str(v) for k, v in tomllib.loads(toml_path.read_text()).items()})
     return formats
 
@@ -307,10 +309,10 @@ def _git(cwd: Path, *args: str) -> str | None:
 
 
 def _project_root(path: Path) -> Path:
-    """Walk up from the output path for the directory holding settings/formats.toml."""
+    """Walk up from the output path for the directory holding formats.toml."""
     start = path.resolve().parent
     for candidate in (start, *start.parents):
-        if (candidate / "settings" / "formats.toml").is_file():
+        if find_settings(candidate, "formats.toml") is not None:
             return candidate
     return start
 

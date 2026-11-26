@@ -85,7 +85,7 @@ def test_ld007_docker_io_container_is_a_warning(tmp_path: Path) -> None:
         "# order: 10\n"
         "# summary: Step pinned to a dev-only image.\n"
         "# outputs:\n"
-        "#   - path: outputs/10_devimage/out_devimage_table.parquet\n"
+        "#   - path: intermediate/10_devimage/out_devimage_table.parquet\n"
         "#     desc: Placeholder output.\n"
         "# next: final\n"
         "# container: docker.io/library/python:3.13\n"

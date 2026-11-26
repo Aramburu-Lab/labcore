@@ -28,6 +28,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
+from labcore.layout import knowledge_dir
+
 from .walk import CONFIG_NAME, Project, load_config, walk_project
 
 MAX_LEVEL = 5
@@ -44,10 +46,16 @@ ANSWERS_FILE = ".copier-answers.yml"
 LEVEL1_FILES = (
     ANSWERS_FILE,
     CONFIG_NAME,
-    "knowledge/overview.md",
+    "info/knowledge/overview.md",
     "AGENTS.md",
     "CLAUDE.md",
 )
+
+
+def level1_files(root: Path) -> tuple[str, ...]:
+    """LEVEL1_FILES as this tree spells them: a legacy tree keeps ``knowledge/``."""
+    overview = (knowledge_dir(root) / "overview.md").relative_to(root).as_posix()
+    return tuple(overview if name.endswith("/overview.md") else name for name in LEVEL1_FILES)
 
 LOCKFILE = "pixi.lock"
 WORKFLOW_DIR = ".github/workflows"
@@ -86,7 +94,7 @@ LEVELS: tuple[Level, ...] = (
     Level(
         1,
         "Adopted",
-        ".copier-answers.yml, .labtemplate.yml, knowledge/overview.md, AGENTS.md, "
+        ".copier-answers.yml, .labtemplate.yml, info/knowledge/overview.md, AGENTS.md, "
         "CLAUDE.md. No code touched.",
         ("LD008",),
     ),
@@ -100,7 +108,8 @@ LEVELS: tuple[Level, ...] = (
     Level(
         3,
         "Structured",
-        "scripts/<lang>/ and outputs/NN_step/ layout; the ADR-11 naming linter "
+        "scripts/<lang>/ and intermediate/NN_step/ layout (outputs/NN_step/ in a legacy "
+        "tree); the ADR-11 naming linter "
         "passes; no draft metadata left.",
         ("LD003", "LD004", "LD010"),
     ),
@@ -269,7 +278,7 @@ def assess(root: Path) -> LevelReport:
     drafts = sum(1 for block in project.blocks if block.data.get("draft") is True)
 
     checks = {
-        1: lambda: _missing_files(root, LEVEL1_FILES),
+        1: lambda: _missing_files(root, level1_files(root)),
         2: lambda: _lint_blockers(lint_project(root, level=2)),
         3: lambda: _lint_blockers(lint_project(root, level=3)),
         4: lambda: _reproducible_blockers(root, project, lint_project(root, level=4)),
@@ -313,7 +322,7 @@ def adoption_hint(root: Path) -> str | None:
         A multi-line remedy naming the missing files and the exact command, or None when every
         level-1 file is present.
     """
-    missing = _missing_files(root, LEVEL1_FILES)
+    missing = _missing_files(root, level1_files(root))
     if not missing:
         return None
     return "\n".join(

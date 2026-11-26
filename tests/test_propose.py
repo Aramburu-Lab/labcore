@@ -165,11 +165,13 @@ def test_an_output_is_placed_by_its_block_not_by_where_it_sits_today(lvl2: Path)
     targets = {r.old: r.new for r in proposals}
 
     assert targets["tmp/filtered_microproteins.tsv"] == (
-        "outputs/00_step0_prefilter/out_step0_prefilter_filtered_microproteins.tsv"
+        "intermediate/00_step0_prefilter/out_step0_prefilter_filtered_microproteins.tsv"
     )
-    assert targets["output/motifs.tsv"] == "outputs/10_step1_motifs/out_step1_motifs_motifs.tsv"
+    assert targets["output/motifs.tsv"] == (
+        "intermediate/10_step1_motifs/out_step1_motifs_motifs.tsv"
+    )
     assert targets["out/counts_barplot.png"] == (
-        "outputs/230_match_ribotish_with_d/out_match_ribotish_with_d_counts_barplot.png"
+        "intermediate/230_match_ribotish_with_d/out_match_ribotish_with_d_counts_barplot.png"
     )
     assert "step1_motifs" in next(r for r in proposals if r.old == "output/motifs.tsv").reason
 
@@ -179,8 +181,17 @@ def test_a_script_moves_into_its_language_directory_and_loses_its_capital(lvl2: 
 
     assert targets["match_ribotish_with_D.py"] == "scripts/python/match_ribotish_with_d.py"
     assert targets["run_pipeline.sh"] == "scripts/bash/run_pipeline.sh"
-    # Already home, and bin/ is a script root of its own; neither is busywork.
+    # Already home is not busywork. The results-first layout has no bin/.
     assert "scripts/python/plot_utils.py" not in targets
+    assert targets["bin/lib_slurm.sh"] == "scripts/bash/lib_slurm.sh"
+
+
+def test_a_legacy_tree_keeps_outputs_and_its_bin(lvl2: Path) -> None:
+    """A tree the migration has not reached keeps the layout its launcher sources."""
+    (lvl2 / "outputs").mkdir()
+    targets = {r.old: r.new for r in propose_renames(lvl2)}
+
+    assert targets["output/motifs.tsv"] == "outputs/10_step1_motifs/out_step1_motifs_motifs.tsv"
     assert "bin/lib_slurm.sh" not in targets
 
 
@@ -194,7 +205,9 @@ def test_a_runtime_path_is_commented_rather_than_dropped(lvl2: Path, tmp_path: P
     assert "runtime" in row.reason
     # The placeholder survives into the target, so the row states what the script
     # writing it has to be changed to.
-    assert row.new == "outputs/130_plot_tis_type/out_plot_tis_type_tis_type_barplot_<theme>.pdf"
+    assert row.new == (
+        "intermediate/130_plot_tis_type/out_plot_tis_type_tis_type_barplot_<theme>.pdf"
+    )
 
     dest = write_rename_map(lvl2, tmp_path / "maps" / "rename_map.tsv")
 

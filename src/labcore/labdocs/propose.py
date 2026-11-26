@@ -1,7 +1,8 @@
 """Where ADR-11 says a file belongs, worked out from the manifest.
 
 The regime is ``scripts/<lang>/<name>.<ext>`` for code and
-``outputs/<order>_<step>/out_<step>_<descriptor>.<ext>`` for data, and both
+``intermediate/<order>_<step>/out_<step>_<descriptor>.<ext>`` for data (``outputs/``
+in a legacy tree, see labcore.layout), and both
 targets are fully determined by the declaring `codebase-meta` block — the
 ``order`` and ``name`` it carries — never by where the file happens to sit
 today. That distinction is the whole point of this module. Deriving the target
@@ -22,8 +23,10 @@ One walk yields three kinds of proposal:
 
 Scope: outputs come from `codebase-meta` declarations, which is what LD003
 judges too, so an output no block declares is not proposed — declare it at level
-2 first. ``results/`` belongs to nf-core and ``deliverables/`` names need a date
-and a version no static reader can invent, so both are left alone.
+2 first. Dated results (``results/``, ``figures/``, legacy ``deliverables/``) need a
+date and a version no static reader can invent, and nf-core trees (legacy
+``results/``, a run tree under ``intermediate/``) keep nf-core's names, so all are
+left alone.
 """
 
 from __future__ import annotations
@@ -33,11 +36,11 @@ from collections.abc import Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from labcore import layout
 from labcore.meta import MetaBlock
 
 from .graph import LANGUAGES
 from .lint import (
-    EXEMPT_ROOTS,
     _is_naming_exempt,
     _name_violation,
     _relative,
@@ -46,12 +49,17 @@ from .lint import (
 )
 from .walk import Project, load_config, walk_project
 
-# Roots the naming regime does not govern; see the module docstring.
-KEEP_ROOTS = frozenset(EXEMPT_ROOTS) | {"deliverables"}
-
-# bin/ is a script root both the walker and the template's launcher rely on, so
-# moving bin/lib_slurm.sh under scripts/ would break whatever sources it.
+# A legacy bin/ is a script root the old template's launcher relies on, so moving
+# bin/lib_slurm.sh under scripts/ there would break whatever sources it. The
+# results-first layout has no bin/, so there its scripts are proposed a home.
 KEEP_SCRIPT_ROOT = "bin"
+
+
+def _kept(rel: str, root: Path) -> bool:
+    """True for a path under a root the regime does not move; see the module docstring."""
+    top = rel.split("/", 1)[0]
+    keep = (*layout.exempt_roots(root), *layout.result_roots(root))
+    return top in keep or layout.is_run_tree(rel)
 
 # A path carrying any of these is assembled at runtime — an interpolation, a
 # glob, or a documented placeholder like <theme>. The literal names no file, so
@@ -109,7 +117,8 @@ def _script_moves(project: Project, exempt: list[str]) -> Iterator[Rename]:
     for path in sorted(project.script_paths):
         rel = _relative(project.root, path)
         lang = LANGUAGES.get(path.suffix)
-        if lang is None or rel.split("/", 1)[0] == KEEP_SCRIPT_ROOT:
+        kept_bin = rel.split("/", 1)[0] == KEEP_SCRIPT_ROOT and layout.is_legacy(project.root)
+        if lang is None or kept_bin:
             continue
         if _is_naming_exempt(rel, exempt):
             continue
@@ -128,21 +137,21 @@ def _script_moves(project: Project, exempt: list[str]) -> Iterator[Rename]:
 
 
 def _output_moves(
-    block: MetaBlock, exempt: list[str], seen: set[str]
+    block: MetaBlock, exempt: list[str], seen: set[str], root: Path
 ) -> Iterator[tuple[Rename, bool]]:
     """Propose a target for one block's outputs, flagging the unreachable ones.
 
     Yields ``(rename, unmappable)``; an unmappable proposal is a statement of
     where the output belongs, not something the codemod can carry out.
     """
-    step_dir = f"outputs/{block.order or 0:02d}_{block.name}"
+    step_dir = f"{layout.step_root(root)}/{block.order or 0:02d}_{block.name}"
     for output in block.outputs:
         rel = str(output.get("path") or "").strip()
         key = rel.rstrip("/")
         if not key or key in seen or _is_naming_exempt(rel, exempt):
             continue
         seen.add(key)
-        if key.split("/", 1)[0] in KEEP_ROOTS:
+        if _kept(key, root):
             continue
 
         origin = f"declared by {block.name};"
@@ -155,7 +164,7 @@ def _output_moves(
             why = "names a directory, not a file; its contents belong under the step directory"
             yield Rename(rel, f"{step_dir}/", f"{origin} {why}"), True
         elif named != rel:
-            why = _name_violation(rel, block.name) or f"belongs in {step_dir}/"
+            why = _name_violation(rel, block.name, root) or f"belongs in {step_dir}/"
             yield Rename(rel, named, f"{origin} {why}"), False
 
 
@@ -179,12 +188,12 @@ def propose(root: Path) -> Proposals:
     unmappable: list[Rename] = []
     seen: set[str] = set()
     for block in project.steps:
-        for rename, blocked in _output_moves(block, exempt, seen):
+        for rename, blocked in _output_moves(block, exempt, seen, root):
             (unmappable if blocked else renames).append(rename)
     return Proposals(renames, unmappable)
 
 
-def proposed_target(block: MetaBlock, rel: str) -> str | None:
+def proposed_target(block: MetaBlock, rel: str, root: Path) -> str | None:
     """Where one declared output belongs, or None when it is already right.
 
     Exposed so the linter and the rename map share a single answer. They used to
@@ -196,6 +205,7 @@ def proposed_target(block: MetaBlock, rel: str) -> str | None:
     Args:
         block: The declaring step.
         rel: The declared output path, relative to the project root.
+        root: Project root, which decides the layout.
 
     Returns:
         The target path, or None when the output is already there, is a runtime
@@ -203,11 +213,12 @@ def proposed_target(block: MetaBlock, rel: str) -> str | None:
         regime does not govern.
     """
     key = rel.rstrip("/")
-    if not key or key.split("/", 1)[0] in KEEP_ROOTS:
+    if not key or _kept(key, root):
         return None
     if any(marker in rel for marker in RUNTIME_MARKERS):
         return None
     if not _split_name(key.rpartition("/")[2])[1]:
         return None
-    target = f"outputs/{block.order or 0:02d}_{block.name}/{_output_name(rel, block.name)}"
+    step_dir = f"{layout.step_root(root)}/{block.order or 0:02d}_{block.name}"
+    target = f"{step_dir}/{_output_name(rel, block.name)}"
     return None if target == rel else target

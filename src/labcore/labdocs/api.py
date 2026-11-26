@@ -20,6 +20,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from labcore.labdocs.walk import project_scripts
+from labcore.layout import knowledge_dir
 
 SCRIPT_SUFFIXES = (".py", ".R", ".r", ".rs", ".sh", ".bash")
 
@@ -64,7 +65,7 @@ def build_api_index(root: Path) -> str:
 
 
 def write_api_index(root: Path) -> Path:
-    """Write the index to ``knowledge/api_index.md``.
+    """Write the index to ``info/knowledge/api_index.md`` (legacy ``knowledge/``).
 
     Args:
         root: Project root.
@@ -72,7 +73,7 @@ def write_api_index(root: Path) -> Path:
     Returns:
         The path written.
     """
-    out = root / "knowledge" / "api_index.md"
+    out = knowledge_dir(root) / "api_index.md"
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(build_api_index(root), encoding="utf-8")
     return out

@@ -33,7 +33,7 @@
         "order": {
           "type": "integer",
           "minimum": 0,
-          "description": "Run order. Also names the output directory: outputs/<order>_<name>/."
+          "description": "Run order. Also names the output directory: intermediate/<order>_<name>/ (outputs/ in a legacy tree)."
         },
         "summary": { "type": "string", "minLength": 3 },
         "entrypoint": {

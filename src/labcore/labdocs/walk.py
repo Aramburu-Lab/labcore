@@ -22,12 +22,13 @@ import yaml
 
 from labcore.meta import COMMENT_TOKENS, MetaBlock, MetaError, extract_block, has_shebang
 
-# Generated, vendored or transient trees. `outputs/` and `results/` hold data,
-# never scripts; `work/` is Nextflow scratch and can contain thousands of files.
+# Generated, vendored or transient trees. `intermediate/`, `outputs/` and `results/` hold
+# data, never scripts; `work/` is Nextflow scratch and can contain thousands of files.
 # containers/ holds build and deploy scripts that are as load-bearing as anything in scripts/ —
 # the FragPipe launcher keeps 537 lines of them — and omitting it meant they could never be
-# documented, not merely that they were unlinted.
-SCRIPT_DIRS = ("scripts", "bin", "containers")
+# documented, not merely that they were unlinted. info/environment/ is the same directory
+# in the results-first layout (labcore.layout).
+SCRIPT_DIRS = ("scripts", "bin", "containers", "info/environment")
 
 # COMMENT_TOKENS includes .toml, because a TOML file *can* carry a block. That is
 # not a licence to grade every config file at a repo root as a pipeline step:
@@ -39,7 +40,7 @@ ROOT_SCRIPT_SUFFIXES = frozenset(
 )
 
 SKIP_DIRS = frozenset(
-    {".git", "node_modules", "work", "results", ".venv", "__pycache__", "outputs"}
+    {".git", "node_modules", "work", "results", ".venv", "__pycache__", "outputs", "intermediate"}
 )
 
 SIDECAR_ROOTS = ("modules", "subworkflows")

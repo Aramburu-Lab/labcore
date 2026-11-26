@@ -13,7 +13,7 @@ own greppable code, so a CI log says *which* rule broke rather than "lint failed
 | LD005 | an input with neither ``from:`` nor ``external: true`` |
 | LD006 | ``from: X`` where X does not list that path among its outputs |
 | LD007 | a ``container:`` on docker.io — dev-only (D-004), warning not error |
-| LD010 | a step output outside ``outputs/<order>_<name>/`` — level 3 layout |
+| LD010 | a step output outside ``intermediate/<order>_<name>/`` (legacy ``outputs/``) |
 | LD008 | a file the declared conformance level requires is absent |
 | LD009 | ``draft: true`` metadata — warning at level 2, error at level 3 |
 
@@ -30,13 +30,14 @@ from fnmatch import fnmatch
 from functools import lru_cache
 from pathlib import Path
 
+from labcore import layout
 from labcore.meta import MetaBlock, validate_block
 
 from .levels import (
     DRAFT_CODE,
-    LEVEL1_FILES,
     checks_adoption_files,
     draft_severity,
+    level1_files,
     read_config,
     requirements,
     resolve_level,
@@ -51,8 +52,6 @@ VERSION_SEGMENT = re.compile(r"^v\d+$")
 # every figure the template teaches you to write would fail the linter.
 THEME_SUFFIXES = ("_white", "_black")
 
-# nf-core owns results/ and names it its own way (ADR-11).
-EXEMPT_ROOTS = ("results",)
 
 DEV_REGISTRY = "docker.io/"
 
@@ -97,7 +96,13 @@ def _strip_theme(stem: str) -> str:
 
 
 def _relative(root: Path, path: Path) -> str:
-    """Posix path relative to the project root, falling back to the name."""
+    """Posix path relative to the project root, falling back to the name.
+
+    A declared output is already relative. Reducing it to its name hid the directory
+    the regime is chosen by, so with an absolute root LD003 never judged a step output.
+    """
+    if not path.is_absolute():
+        return path.as_posix()
     try:
         return path.relative_to(root).as_posix()
     except ValueError:
@@ -109,17 +114,23 @@ def _is_naming_exempt(rel: str, globs: list[str]) -> bool:
     return any(fnmatch(rel, glob) for glob in globs)
 
 
-def _name_violation(rel: str, script: str) -> str | None:
-    """Return why a declared output path breaks ADR-11, or None if it is fine."""
+def _name_violation(rel: str, script: str, root: Path) -> str | None:
+    """Return why a declared output path breaks ADR-11, or None if it is fine.
+
+    The regime follows the tree's layout (labcore.layout): a step output under
+    ``intermediate/`` or legacy ``outputs/``, a dated result under ``results/`` and
+    ``figures/`` or legacy ``deliverables/``. nf-core names are never judged.
+    """
     if " " in rel:
         return f"'{rel}' contains a space; underscores only"
     top = rel.split("/", 1)[0]
-    if top in EXEMPT_ROOTS:
+    if top in layout.exempt_roots(root) or layout.is_run_tree(rel):
         return None
     stem = _strip_theme(_split_name(Path(rel).name)[0])
-    if top == "outputs" and not (stem.startswith(f"out_{script}_") and SCRIPT_STEM.match(stem)):
+    named_by_script = stem.startswith(f"out_{script}_") and SCRIPT_STEM.match(stem)
+    if top == layout.step_root(root) and not named_by_script:
         return f"'{rel}' must be named out_{script}_<descriptor>.<ext>"
-    if top == "deliverables" and not DELIVERABLE_STEM.match(stem):
+    if top in layout.result_roots(root) and not DELIVERABLE_STEM.match(stem):
         return f"'{rel}' must be named YYYY-MM-DD_description_vN.<ext>"
     return None
 
@@ -173,7 +184,7 @@ def _output_findings(block: MetaBlock, root: Path, exempt: list[str]) -> list[Fi
         rel = _relative(root, Path(path))
         if _is_naming_exempt(rel, exempt):
             continue
-        violation = _name_violation(rel, block.name)
+        violation = _name_violation(rel, block.name, root)
         if violation:
             findings.append(Finding("LD003", block.path, line, violation))
         # LD003 only governs paths already under outputs/, so a step still writing
@@ -184,18 +195,17 @@ def _output_findings(block: MetaBlock, root: Path, exempt: list[str]) -> list[Fi
         # module-level import here would close the cycle.
         from .propose import proposed_target
 
-        # `rel` is the bare filename for an already-relative declaration, which is
-        # all LD003 needs but would make every path look misplaced here — and it
-        # also defeats a naming_exempt glob like `plots/**`, so both the exemption
-        # and the placement check run against the path as declared.
+        # An absolute declaration outside the root is reduced to its name, which
+        # defeats a naming_exempt glob like `plots/**`, so both the exemption and
+        # the placement check run against the path as declared.
         declared = str(path)
         if _is_naming_exempt(declared, exempt):
             continue
-        target = proposed_target(block, declared)
+        target = proposed_target(block, declared, root)
         if target is not None and target != rel:
             findings.append(Finding(
                 "LD010", block.path, line,
-                f"output '{rel}' is outside outputs/; it belongs at '{target}'",
+                f"output '{rel}' is outside {layout.step_root(root)}/; it belongs at '{target}'",
             ))
     return findings
 
@@ -284,7 +294,7 @@ def _adoption_findings(root: Path) -> list[Finding]:
     """LD008 over the level-1 file manifest."""
     return [
         Finding("LD008", root / name, 1, f"conformance level 1 requires {name}")
-        for name in LEVEL1_FILES
+        for name in level1_files(root)
         if not (root / name).is_file()
     ]
 

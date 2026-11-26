@@ -9,6 +9,9 @@ from __future__ import annotations
 
 import argparse
 import logging
+from pathlib import Path
+
+from labcore.layout import step_root
 
 
 def setup_logging(name: str, level: str = "INFO") -> logging.Logger:
@@ -73,8 +76,9 @@ def add_common_args(parser: argparse.ArgumentParser) -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--outdir",
-        default="outputs",
-        help="Directory for this script's outputs (default ./outputs).",
+        default=step_root(Path.cwd()),
+        help="Directory for this script's outputs (default ./intermediate, ./outputs in a "
+        "legacy tree).",
     )
     parser.add_argument(
         "--log-level",

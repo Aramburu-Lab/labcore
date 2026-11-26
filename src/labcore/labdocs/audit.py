@@ -23,7 +23,9 @@ from .levels import ANSWERS_FILE, assess
 
 TEMPLATE_FILE = ".labtemplate.yml"
 SEARCH_DEPTH = 2
-SKIP_DIRS = {".git", ".venv", "node_modules", "work", "outputs", "results", "__pycache__"}
+SKIP_DIRS = {
+    ".git", ".venv", "node_modules", "work", "outputs", "intermediate", "results", "__pycache__",
+}  # fmt: skip
 
 
 @dataclass(frozen=True)

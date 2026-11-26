@@ -22,7 +22,7 @@ Extras: `viz` (matplotlib + plotly), `io` (duckdb + pyarrow), `stats` (scipy), `
 | `labcore.viz` | Dual-theme figures. `save_figure()` writes `_white`/`_black` vector PDF; interactive Plotly is opt-in. |
 | `labcore.io` | `write_table()` — writes a table plus a `<name>_README.md` provenance companion, and refuses a column with no description. |
 | `labcore.frames` | Polars helpers: `report_size()`, `downcast()` that checks real min/max before narrowing. |
-| `labcore.paths` | Resolves data roots from `settings/paths.toml`. Fails loudly on unset — never falls back. |
+| `labcore.paths` | Resolves data roots from `info/settings/paths.toml` (legacy `settings/`). Fails loudly on unset — never falls back. |
 | `labcore.meta` | The `codebase-meta` parser + JSON Schema. |
 | `labcore.stats` | Pairwise tests extracted from the Riboseq plotting lib. |
 | `labcore.repro` | `seed_everything()`. |
@@ -31,10 +31,10 @@ Extras: `viz` (matplotlib + plotly), `io` (duckdb + pyarrow), `stats` (scipy), `
 ## labdocs
 
 ```bash
-labdocs render          # -> explain_codebase.html, codebase_manifest.json, knowledge/codebase_map.md
+labdocs render          # -> explain_codebase.html, codebase_manifest.json, info/knowledge/codebase_map.md
 labdocs render --check  # staleness guard, for the prek hook
 labdocs lint            # metadata + naming enforcement
-labdocs api             # -> knowledge/api_index.md
+labdocs api             # -> info/knowledge/api_index.md
 labdocs graph           # Mermaid DAG
 labdocs audit ~/Scripts/*   # template drift across many repos
 ```

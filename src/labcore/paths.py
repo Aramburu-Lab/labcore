@@ -20,7 +20,10 @@ import tomllib
 from datetime import UTC, datetime
 from pathlib import Path
 
-SETTINGS_RELPATH = Path("settings") / "paths.toml"
+from labcore.layout import find_settings
+
+# Spelled for messages; the file itself is found in either layout by find_settings().
+SETTINGS_RELPATH = Path("info") / "settings" / "paths.toml"
 ROOTS_TABLE = "roots"
 
 _ENV_TEMPLATE = re.compile(r"\$\{?([A-Za-z_][A-Za-z0-9_]*)\}?")
@@ -135,18 +138,18 @@ def write_site_env(paths: dict, dest: Path) -> Path:
 
 
 def _find_settings(root: Path | None) -> Path:
-    """Locate settings/paths.toml under root, or in the nearest ancestor of the cwd."""
+    """Locate paths.toml under root, or in the nearest ancestor of the cwd."""
     if root is not None:
-        candidate = Path(root) / SETTINGS_RELPATH
-        if candidate.is_file():
-            return candidate
-        raise PathsError(f"No {SETTINGS_RELPATH} under {root}.")
+        found = find_settings(Path(root), SETTINGS_RELPATH.name)
+        if found is not None:
+            return found
+        raise PathsError(f"No {SETTINGS_RELPATH} (or legacy settings/paths.toml) under {root}.")
 
     start = Path.cwd().resolve()
     for directory in (start, *start.parents):
-        candidate = directory / SETTINGS_RELPATH
-        if candidate.is_file():
-            return candidate
+        found = find_settings(directory, SETTINGS_RELPATH.name)
+        if found is not None:
+            return found
     raise PathsError(
         f"No {SETTINGS_RELPATH} found in {start} or any parent. Pass root=, or create it."
     )
